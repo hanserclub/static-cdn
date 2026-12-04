@@ -1,6 +1,20 @@
 let cdnRoot = '';
 const pingImg = 'https://cdn.2550505.com/share/ping.png';
 const defaulRoot = 'https://cdn.2550505.com';
+// 只认设置页的这几条线路（同 src/utils/cdn-route.js 的 CDN_ROUTES），页面发来的、库里存的都按它核对
+const routes = [defaulRoot, 'https://cdn.ihan.club', 'https://cdn.ihan.fan', 'https://ihancdn.hanser.fun'];
+// 这些图床的图片不带 referrer 去拉，按主机名认（本身或子域），地址里别处带了这些字不算
+const thirdPictureDomain = ['hdslb.com', 'img-blog.csdnimg.cn', 'baidu.com', 'sns-webpic-qc.xhscdn.com', 'tiebapic.baidu.com', 'zhimg.com'];
+
+function isThirdPicture(url) {
+    let host;
+    try {
+        host = new URL(url).hostname;
+    } catch (e) {
+        return false;
+    }
+    return thirdPictureDomain.some((domain) => host === domain || host.endsWith(`.${domain}`));
+}
 self.addEventListener("install", () => {
     self.skipWaiting();
 });
@@ -10,7 +24,7 @@ self.addEventListener('activate', (e) => {
 });
 // 页面选完线路（自动或手动）会发过来，马上生效。库只在启动时读一次，靠它的话要等 service worker 重启
 self.addEventListener('message', (e) => {
-    if (e.data && e.data.type === 'cdn-root' && e.data.root) {
+    if (e.data && e.data.type === 'cdn-root' && routes.includes(e.data.root)) {
         cdnRoot = e.data.root;
     }
 });
@@ -19,8 +33,8 @@ self.addEventListener('fetch', (e) => {
     if (!cdnRoot || sourceUrl === pingImg) {
         return;
     }
-    if (sourceUrl.includes(defaulRoot) && cdnRoot && cdnRoot !== defaulRoot) {
-        const url = sourceUrl.replace(defaulRoot, cdnRoot);
+    if (sourceUrl.startsWith(`${defaulRoot}/`) && cdnRoot !== defaulRoot) {
+        const url = cdnRoot + sourceUrl.slice(defaulRoot.length);
         const req = new Request(url);
         // 选中的线路连不上（域名解析不了、断连）就退回原地址，不让整页图片跟着一条线路挂掉
         e.respondWith(
@@ -29,9 +43,9 @@ self.addEventListener('fetch', (e) => {
                 referrer: cdnRoot
             }).catch(() => fetch(e.request))
         );
+        return;
     }
-    const thirdPictureDomain = ['hdslb.com', 'img-blog.csdnimg.cn', 'baidu.com', 'sns-webpic-qc.xhscdn.com', 'tiebapic.baidu.com', 'zhimg.com'];
-    if (thirdPictureDomain.find((item) => sourceUrl.includes(item))) {
+    if (isThirdPicture(sourceUrl)) {
         e.respondWith(
             fetch(sourceUrl, {
                 referrerPolicy: 'no-referrer'
@@ -62,7 +76,7 @@ req.onsuccess = (event) => {
             return;
         }
         const storedCdnRoot = event.target.result;
-        cdnRoot = storedCdnRoot ? storedCdnRoot.root : defaulRoot;
+        cdnRoot = storedCdnRoot && routes.includes(storedCdnRoot.root) ? storedCdnRoot.root : defaulRoot;
     };
 };
 req.onerror = () => {
