@@ -45,14 +45,9 @@ self.addEventListener('fetch', (e) => {
         );
         return;
     }
+    // 沿用页面原来的请求方式（<img> 是 no-cors），只去掉 referrer。原来按地址重新发成 cors 请求，图床不给跨域头的图就加载失败
     if (isThirdPicture(sourceUrl)) {
-        e.respondWith(
-            fetch(sourceUrl, {
-                referrerPolicy: 'no-referrer'
-            }).then((response) => {
-                return response;
-            })
-        );
+        e.respondWith(fetch(new Request(e.request, { referrerPolicy: 'no-referrer' })));
     }
 });
 
